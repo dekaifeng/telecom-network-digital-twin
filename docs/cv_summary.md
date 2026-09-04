@@ -20,7 +20,10 @@
 
 ## Interview boundary
 
-Describe this as an independent synthetic portfolio reconstruction inspired by
-telecom network-management work. Do not imply production deployment, operator
-data access, SNMP/Kafka integration, service-level guarantees, or real customer
-impact measurements.
+Describe this as a public engineering implementation that builds on telecom
+network-management work I performed during my Jul–Sep 2024 R&D internship. The
+code was independently written for the Aug 2026 public release using synthetic
+topology, identifiers, parameters, and telemetry; it contains no employer or
+operator IP. Do not imply production deployment, operator data access,
+SNMP/Kafka integration, service-level guarantees, or real customer impact
+measurements.
