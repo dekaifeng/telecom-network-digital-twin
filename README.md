@@ -1,5 +1,14 @@
 # Telecom Network Digital Twin
 
+## Project timeline and provenance
+
+| Milestone | Date | Scope |
+|---|---|---|
+| Original experience context | Jul–Sep 2024 | Telecom network-management modules, API/data exchange, and communication-protocol simulation during an R&D internship. |
+| Independent digital-twin reconstruction and public release | Aug 2026 | Built this synthetic 27-node digital twin, experiments, dashboard, tests, and documentation without employer code or data. |
+
+These dates distinguish the original internship experience from the later public portfolio build; the GitHub repository date refers only to the independent reconstruction.
+
 A reproducible synthetic telecom-network operations project with hierarchical
 topology generation, deterministic telemetry, congestion incident injection,
 alarm analysis, management-protocol simulation, online anomaly detection, and
