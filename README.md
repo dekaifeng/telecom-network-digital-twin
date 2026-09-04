@@ -4,10 +4,10 @@
 
 | Milestone | Date | Scope |
 |---|---|---|
-| Original experience context | Jul–Sep 2024 | Telecom network-management modules, API/data exchange, and communication-protocol simulation during an R&D internship. |
-| Independent digital-twin reconstruction and public release | Aug 2026 | Built this synthetic 27-node digital twin, experiments, dashboard, tests, and documentation without employer code or data. |
+| Engineering experience | Jul–Sep 2024 | During my R&D internship, I worked on telecom network-management modules, API/data exchange, and communication-protocol simulation. |
+| Public implementation and extension | Aug 2026 | I independently designed and built this 27-node synthetic digital twin, experiments, dashboard, tests, and documentation. |
 
-These dates distinguish the original internship experience from the later public portfolio build; the GitHub repository date refers only to the independent reconstruction.
+The repository builds on my internship experience while keeping the public implementation independent: it contains no employer or operator code, data, topology, credentials, endpoints, or other proprietary IP.
 
 A reproducible synthetic telecom-network operations project with hierarchical
 topology generation, deterministic telemetry, congestion incident injection,
@@ -18,9 +18,10 @@ a live FastAPI/SSE digital-twin dashboard.
 
 ![Live synthetic twin replay](results/figures/live_twin_demo.gif)
 
-> This is an independent portfolio reconstruction using synthetic identifiers,
-> parameters, topology, and telemetry. It contains no employer code, operator
-> data, production endpoints, credentials, or proprietary protocol details.
+> **My contribution and data boundary:** I implemented the synthetic topology,
+> deterministic telemetry and fault injection, protocol experiments, root-cause
+> ranking, FastAPI/SSE dashboard, tests, and quantitative analyses in this public
+> version. All identifiers, parameters, topology, and telemetry are synthetic.
 
 ## Phase 1 scope
 
