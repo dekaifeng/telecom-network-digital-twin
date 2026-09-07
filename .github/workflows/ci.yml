@@ -26,3 +26,8 @@ jobs:
       - run: telecom-twin multi-fault-benchmark --output-dir /tmp/telecom-twin-multifault --trials-per-scenario 2
       - run: telecom-twin demo-gif --output /tmp/telecom-twin-demo.gif
       - run: scripts/api_smoke.sh
+      - run: python -m telecom_twin.gap_study --output /tmp/fault-gap-study --trials 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fault-gap-study-${{ matrix.python-version }}
+          path: /tmp/fault-gap-study/

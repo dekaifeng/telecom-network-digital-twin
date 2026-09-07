@@ -1,0 +1,52 @@
+{
+  "clustering_gap_s": 12.0,
+  "paired_design": "same scenario/noise/trial seeds across gaps; only fault separation changes",
+  "boundary": "two known faults, fixed topology and propagation model; synthetic evaluation",
+  "summary": [
+    {
+      "fault_gap_s": 0.0,
+      "trials": 2160,
+      "global_exact_match": 0.25046296296296294,
+      "correlated_exact_match": 0.25046296296296294,
+      "correlated_root_recall": 0.6069444444444444,
+      "service_recall": 0.8812720458553787,
+      "service_jaccard": 0.7390209944376592
+    },
+    {
+      "fault_gap_s": 3.0,
+      "trials": 2160,
+      "global_exact_match": 0.27175925925925926,
+      "correlated_exact_match": 0.27175925925925926,
+      "correlated_root_recall": 0.6185185185185185,
+      "service_recall": 0.8809248236331564,
+      "service_jaccard": 0.738977270157824
+    },
+    {
+      "fault_gap_s": 6.0,
+      "trials": 2160,
+      "global_exact_match": 0.24768518518518517,
+      "correlated_exact_match": 0.24768518518518517,
+      "correlated_root_recall": 0.6048611111111111,
+      "service_recall": 0.8807319223985886,
+      "service_jaccard": 0.7405891754850067
+    },
+    {
+      "fault_gap_s": 12.0,
+      "trials": 2160,
+      "global_exact_match": 0.23935185185185184,
+      "correlated_exact_match": 0.25601851851851853,
+      "correlated_root_recall": 0.6055555555555555,
+      "service_recall": 0.878880070546737,
+      "service_jaccard": 0.7556000146972348
+    },
+    {
+      "fault_gap_s": 30.0,
+      "trials": 2160,
+      "global_exact_match": 0.23842592592592593,
+      "correlated_exact_match": 0.6319444444444444,
+      "correlated_root_recall": 0.7983796296296296,
+      "service_recall": 0.9432484567901244,
+      "service_jaccard": 0.8419448825351624
+    }
+  ]
+}

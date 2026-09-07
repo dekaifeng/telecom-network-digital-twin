@@ -1,5 +1,9 @@
 # Telecom Network Digital Twin
 
+Explore synthetic network telemetry, fault localization and live topology state.
+[Quick start](#quick-start) · [fault-separation stress test](docs/fault_gap_study.md) ·
+[live twin](#live-digital-twin-and-online-detection).
+
 ## Project timeline and provenance
 
 | Milestone | Date | Scope |
@@ -142,6 +146,11 @@ for nested faults; overlapping nested impact sets make recall alone optimistic.
 
 ## Quick start
 
+The [fault-gap stress test](docs/fault_gap_study.md) now challenges the 30-second
+separation assumption: correlated exact-pair accuracy falls from 63.19% at
+30 seconds to 25.05% for simultaneous starts across paired synthetic trials.
+This is an explicit limit of the fixed temporal clustering method.
+
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
@@ -179,8 +188,9 @@ results/            Curated metrics and figure
   workload; it is not claimed to be universally optimal.
 - Phase 3 timing assumes a fixed three seconds per causal hop plus small seeded
   jitter. It demonstrates temporal evidence, not a calibrated network delay model.
-- The benchmark covers single faults only. Simultaneous faults, topology errors,
-  and alarm suppression policies are not yet modeled.
+- Phases 2–3 cover single faults. Phase 5 covers two faults; the separate
+  fault-gap stress test includes simultaneous starts. Topology errors and
+  alarm suppression policies are not yet modeled.
 - Phase 4 is a deterministic in-process replay, not Kafka, an SNMP collector,
   a distributed stream processor, or a production telemetry pipeline.
 - The zero false-event count applies only to the included synthetic replay; it
