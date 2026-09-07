@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import csv
+import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import matplotlib
@@ -147,9 +148,15 @@ def run_multi_fault_trials(
     trials_per_scenario: int = 20,
     missing_rates: tuple[float, ...] = (0.0, 0.2, 0.4),
     false_alarm_counts: tuple[int, ...] = (0, 2, 4),
+    fault_gap_s: float = 30.0,
 ) -> list[dict]:
+    if not math.isfinite(fault_gap_s) or fault_gap_s < 0:
+        raise ValueError("fault_gap_s must be finite and nonnegative")
+    if trials_per_scenario < 1:
+        raise ValueError("trials_per_scenario must be positive")
     rows = []
     for scenario_index, scenario in enumerate(SCENARIOS):
+        scenario = replace(scenario, start_times_s=(100.0, 100.0 + fault_gap_s))
         true_roots = set(scenario.roots)
         true_services = affected_services(scenario.roots, nodes, links)
         for missing_rate in missing_rates:
