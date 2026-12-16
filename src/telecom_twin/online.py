@@ -98,7 +98,7 @@ class OnlineTwin:
         self.reset()
 
     def reset(self) -> dict:
-        with getattr(self, "_lock", Lock()):
+        with self._lock:
             self.timestamp_s = -1
             self.latest: dict[str, TelemetrySample] = {}
             self.events: list[AnomalyEvent] = []
@@ -126,6 +126,10 @@ class OnlineTwin:
     def snapshot(self) -> dict:
         with self._lock:
             return self._snapshot_unlocked()
+
+    def recent_events(self, limit: int = 100) -> list[dict]:
+        with self._lock:
+            return [event.to_dict() for event in self.events[-limit:]]
 
     def _snapshot_unlocked(self) -> dict:
         anomaly_nodes = {event.node_id for event in self.current_anomalies}

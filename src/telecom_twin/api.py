@@ -31,9 +31,9 @@ multi_fault_results = run_multi_fault_trials(
 )
 
 app = FastAPI(
-    title="Synthetic Telecom Network Digital Twin",
+    title="Telecom Network Digital Twin",
     version="1.0.0",
-    description="Reproducible synthetic data only; not connected to an operator network.",
+    description="REST and SSE interface for the telecom network digital twin.",
 )
 
 
@@ -100,7 +100,7 @@ def live_step(steps: int = Query(default=1, ge=1, le=301)) -> dict:
 
 @app.get("/live/events")
 def live_events(limit: int = Query(default=100, ge=1, le=1000)) -> list[dict]:
-    return [event.to_dict() for event in online_twin.events[-limit:]]
+    return online_twin.recent_events(limit)
 
 
 @app.get("/live/stream")

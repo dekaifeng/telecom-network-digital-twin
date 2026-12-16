@@ -1,37 +1,27 @@
-# Topology-aware root-cause localization
+# Topology-Aware Root-Cause Localization
 
-Three deterministic fault scenarios exercise different hierarchy levels:
-`access-07`, `aggregation-03`, and `core-02`. An affected set contains the root
-and all of its downstream descendants. Seeded observation noise removes some
-downstream alarms and adds zero, one, or two false alarms by scenario.
+## Single-fault scenarios
 
-Every node is ranked as a possible cause. The score combines the fraction of
-observed alarms explained by its downstream impact, precision of the predicted
-impact set, and a small bonus when the candidate itself is observed. This is a
-transparent heuristic, not a trained model.
+Three baseline scenarios exercise each hierarchy tier (`access-07`, `aggregation-03`, `core-02`). A fault affects the root node and all downstream descendants across cross-tier links (same-tier core ring links are treated as redundant rather than causal). Seeded noise drops ~18% of non-root downstream alarms and injects 0–2 false alarms.
 
-The true root is ranked first in all three included cases. The evaluation is
-deliberately small and synthetic; future work should add simultaneous faults,
-time ordering, recovery behavior, and larger randomized scenario sets.
+Each candidate node is scored by combining observed-alarm recall, predicted impact precision, and a small bonus when the candidate itself alarms:
 
-## Robustness benchmark
+```text
+score = 0.72 * recall + 0.28 * precision + (0.08 if candidate in observed else 0.0)
+```
 
-The Phase 3 benchmark runs every one of the 27 nodes as a root cause. It crosses
-three missing-alarm rates, three false-alarm counts, and 20 seeded repeats,
-producing 4,860 trial rows. A completely missing access alarm is allowed; the
-generator never forces ground-truth evidence back into the observation.
+All three baseline scenarios rank the true root first (Top-1 and Top-3 accuracy both 100%).
 
-Topology-only scoring is compared with a temporal extension. True downstream
-alarms are generated at the root time plus three seconds per hierarchy hop and
-small jitter. For each candidate, inferred root times should agree; their
-dispersion is converted into a temporal-coherence score.
+## Monte Carlo robustness benchmark
 
-Metrics are macro-averaged across access, aggregation, and core roles. This
-prevents the 18 access nodes from dominating the six aggregation and three core
-nodes. Temporal information improves macro Top-1 from 69.56% to 74.75% and
-macro Top-3 from 84.66% to 87.85%. In the hardest 40%-missing/four-false-alarm
-condition, macro Top-1 improves from 41.39% to 53.70%.
+To evaluate noise sensitivity across the full topology, the robustness benchmark tests all 27 nodes as candidate roots across 3 missing-alarm rates (`0%`, `20%`, `40%`), 3 false-alarm counts (`0`, `2`, `4`), and 20 seeded trials per cell (`4,860` trials total). Missing alarms are sampled independently—an access root's single causal alarm can be dropped completely.
 
-Access-root Top-1 remains only 12.78% in that hardest condition. A leaf cause
-has one causal alarm; if it is missing, unrelated false alarms can dominate.
-This is an observable identifiability limit, not merely an implementation bug.
+The temporal extension models downstream propagation at `3.0 s` per hierarchy hop with uniform jitter in `[-0.45, 0.45] s`. For each candidate, inferred root timestamps (`t_i - 3 * hop_i`) are checked for consistency, converting their standard deviation into a coherence term (`exp(-std / 2.5)`) blended with the topology score (`0.82 * topology + 0.18 * coherence`).
+
+Metrics are macro-averaged across access, aggregation, and core tiers so the 18 access nodes do not dominate the 6 aggregation and 3 core nodes:
+
+- **Macro Top-1:** 69.56% (topology only) -> **74.75%** (topology + time)
+- **Macro Top-3:** 84.66% (topology only) -> **87.85%** (topology + time)
+- **Worst-noise (40% missing, 4 false) macro Top-1:** 41.39% -> **53.70%**
+
+In the hardest noise condition, temporal Top-1 is 90.00% for core roots and 58.33% for aggregation roots, but drops to 12.78% for access roots. Because a leaf fault produces only one causal alarm, dropping that alarm leaves no true evidence to separate it from false alarms.

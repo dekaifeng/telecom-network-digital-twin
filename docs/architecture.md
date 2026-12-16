@@ -1,26 +1,15 @@
 # Architecture
 
-The first phase uses a deterministic in-memory digital-twin snapshot:
+The system runs over an in-memory 27-node digital-twin model shared across the CLI experiments, benchmarks, and FastAPI server:
 
-1. `topology.py` creates synthetic core, aggregation, and access nodes.
-2. `simulation.py` generates one-second node telemetry and injects one declared
-   access-node congestion episode.
-3. The alarm engine evaluates latency and packet-loss thresholds.
-4. `protocols.py` replays the same telemetry through fixed polling and adaptive
-   delta/heartbeat strategies.
-5. `api.py` exposes a read-only FastAPI interface over the generated snapshot.
-6. `experiment.py` writes portable CSV files and a deterministic PNG.
-7. `robustness.py` generates timed noisy fault trials, performs balanced
-   evaluation, and exports a role-stratified accuracy figure.
-8. `online.py` replays telemetry by simulation timestamp, maintains the latest
-   per-node state, applies rolling anomaly detection, and exports evaluation artifacts.
-9. `dashboard.py` contains a dependency-free HTML/JavaScript topology view that
-   consumes the live state through REST and Server-Sent Events (SSE).
-10. `multifault.py` correlates time-separated alarm cascades, ranks a root per
-    incident window, and maps root sets to downstream synthetic service endpoints.
-
-The API and experiment paths call the same topology, simulation, alarm, and
-protocol functions. There is no duplicate hidden implementation for the demo.
+1. `topology.py` builds a 3-core / 6-aggregation / 18-access hierarchy with normalized coordinates.
+2. `simulation.py` generates 1 Hz node telemetry (CPU, latency, packet loss, throughput) with a congestion incident on `access-07` (123–183 s) and evaluates threshold alarms.
+3. `protocols.py` replays the telemetry stream through fixed 10 s polling and adaptive delta/heartbeat strategies.
+4. `root_cause.py` and `robustness.py` implement topology- and propagation-time-aware single-fault ranking and Monte Carlo noise benchmarks.
+5. `multifault.py` separates time-gapped alarm cascades, ranks one root per incident window, and maps roots to downstream access endpoints.
+6. `online.py` steps telemetry one simulated second at a time under a lock, applying per-node rolling z-score anomaly detection.
+7. `api.py` and `dashboard.py` expose the REST/SSE interface and browser topology view.
+8. `experiment.py` and `demo.py` export CSV summaries, figures, and the replay GIF.
 
 ## API routes
 
@@ -38,30 +27,12 @@ protocol functions. There is no duplicate hidden implementation for the demo.
 - `GET /live/events?limit=100`
 - `GET /live/stream?interval_ms=250`
 
-FastAPI supplies an OpenAPI document and interactive documentation at `/docs`.
-The API runs on loopback by default and does not include authentication because
-it exposes only deterministic synthetic data.
+Interactive OpenAPI docs are served at `/docs`. The server binds to `127.0.0.1` by default without authentication.
 
 ## Online execution model
 
-`OnlineTwin` groups the deterministic source samples into one-second frames.
-Advancing a frame updates all 27 nodes atomically under a lock, evaluates each
-sample against the node's prior rolling baseline, and then publishes a coherent
-snapshot. SSE clients receive one JSON snapshot per frame. The replay stops at
-300 s instead of looping, so repeated tests have an unambiguous terminal state.
-
-This design demonstrates online state transitions and streaming API behavior
-without claiming a distributed or hard-real-time architecture. The same engine
-backs manual REST stepping, SSE streaming, tests, and the exported evaluation.
+`OnlineTwin` groups telemetry samples into one-second frames. Advancing a frame updates all 27 nodes atomically under a lock, scores each sample against the node's prior rolling baseline, and publishes a coherent snapshot. SSE clients receive one JSON snapshot per frame. The replay halts at `t = 300 s` rather than looping so repeated runs have a well-defined terminal state.
 
 ## Multi-fault analysis path
 
-The multi-fault benchmark constructs two causal alarm cascades from the same
-hierarchy used by single-fault ranking. A timestamp-gap correlator partitions
-the combined feed without access to the true labels. Each partition is ranked
-with the existing topology-and-propagation-time model, preserving one root per
-incident window. The union of downstream access descendants provides a simple
-service-impact set for recall and Jaccard evaluation.
-
-This is intentionally transparent and deterministic. It is not an event-bus
-implementation, a learned correlator, or a probabilistic graphical model.
+The dual-fault benchmark generates two causal alarm cascades over the same hierarchy used by single-fault ranking. A timestamp-gap correlator partitions the combined alarm stream without using ground-truth labels. Each cluster is ranked with the topology-and-time scorer, taking one root per incident window, and the union of downstream access descendants forms the predicted service-impact set for recall and Jaccard evaluation.
