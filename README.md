@@ -38,6 +38,23 @@ To measure sensitivity to alarm loss and false positives, the robustness benchma
 
 Role-macro averaging weights access, aggregation, and core tiers equally. Under the hardest noise setting (40% missing alarms + 4 false alarms), temporal Top-1 is 90.00% for core roots and 58.33% for aggregation roots, but 12.78% for access roots because a leaf fault has only a single causal alarm—once dropped, there is no causal evidence left. See [docs/root_cause.md](docs/root_cause.md).
 
+### Probabilistic Noisy-OR Bayesian root-cause localization
+
+`telecom_twin.bayesian_rca` replaces the heuristic score with a generative Noisy-OR likelihood over missed causal alarms ($p_m = 0.20$) and spurious background alarms ($p_f = 0.08$), combined with an exact shift-invariant Gaussian temporal log-likelihood that analytically profiles out the unknown fault start time $t_0(r)$ against the 3 s/hop propagation model. Log-sum-exp normalization yields calibrated posterior probabilities $P(r \mid O, \mathbf{t})$ over all 27 candidates.
+
+Evaluated head-to-head on the exact same **4,860-trial** Monte Carlo protocol:
+
+| Method | Role-macro Top-1 | Role-macro Top-3 | Worst-noise Top-1 (40% miss, 4 FA) | Worst-noise (Access / Agg / Core) | Top-1 Brier / Log-loss |
+|---|---:|---:|---:|---:|---:|
+| Heuristic: topology only | 69.56% | 84.66% | 41.39% | 5.83% / 33.33% / 85.00% | — |
+| Heuristic: topology + time | 74.75% | 87.85% | 53.70% | 12.78% / 58.33% / **90.00%** | — |
+| Noisy-OR Bayesian (topology) | 69.81% | 84.77% | 46.30% | **17.22%** / 41.67% / 80.00% | 0.142 / 0.436 |
+| **Noisy-OR Bayesian (+ time)** | **77.77%** | **89.33%** | **63.06%** | 14.17% / **88.33%** / 86.67% | **0.126 / 0.390** |
+
+![Noisy-OR Bayesian vs. heuristic root-cause localization](results/figures/bayesian_rca_comparison.png)
+
+Adding temporal propagation to the Noisy-OR model raises overall role-macro Top-1 by +3.01 pp over the temporal heuristic and +9.35 pp under worst noise (driven by a +30.00 pp gain on aggregation roots, with a slight -3.33 pp tradeoff on core roots under 40% alarm loss), while producing calibrated Top-1 confidences (Brier score 0.126, ECE 0.057).
+
 ### Live digital twin & online anomaly detection
 
 `OnlineTwin` steps the 27-node trace one simulated second at a time under a lock. Each node maintains a 60-sample rolling window; after a 30-sample warm-up, a one-sided z-score detector (`threshold = 5.0`) scores latency, packet loss, and CPU before updating the baseline.
@@ -81,6 +98,7 @@ pytest -q
 # Regenerate experiment artifacts and figures
 telecom-twin experiment --output-dir results
 telecom-twin benchmark --output-dir results --trials-per-root 20
+python -m telecom_twin.bayesian_rca --output-dir results --trials-per-root 20
 telecom-twin online-evaluation --output-dir results
 telecom-twin multi-fault-benchmark --output-dir results --trials-per-scenario 20
 telecom-twin demo-gif --output results/figures/live_twin_demo.gif

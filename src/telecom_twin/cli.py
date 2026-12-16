@@ -7,6 +7,7 @@ from pathlib import Path
 
 import uvicorn
 
+from telecom_twin.bayesian_rca import run_bayesian_benchmark
 from telecom_twin.demo import export_demo_gif
 from telecom_twin.experiment import run_experiment
 from telecom_twin.multifault import run_multi_fault_benchmark
@@ -25,6 +26,9 @@ def main() -> None:
     benchmark = subparsers.add_parser("benchmark")
     benchmark.add_argument("--output-dir", type=Path, default=Path("results"))
     benchmark.add_argument("--trials-per-root", type=int, default=20)
+    bayesian = subparsers.add_parser("bayesian-benchmark")
+    bayesian.add_argument("--output-dir", type=Path, default=Path("results"))
+    bayesian.add_argument("--trials-per-root", type=int, default=20)
     online = subparsers.add_parser("online-evaluation")
     online.add_argument("--output-dir", type=Path, default=Path("results"))
     multifault = subparsers.add_parser("multi-fault-benchmark")
@@ -41,6 +45,12 @@ def main() -> None:
         return
     if args.command == "benchmark":
         for name, path in run_benchmark(
+            args.output_dir, trials_per_root=args.trials_per_root
+        ).items():
+            print(f"{name}: {path}")
+        return
+    if args.command == "bayesian-benchmark":
+        for name, path in run_bayesian_benchmark(
             args.output_dir, trials_per_root=args.trials_per_root
         ).items():
             print(f"{name}: {path}")
