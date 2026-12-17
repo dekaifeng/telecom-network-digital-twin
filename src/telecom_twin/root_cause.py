@@ -84,14 +84,14 @@ def rank_root_causes(
                 "predicted_affected_precision": precision,
             }
         )
-    return sorted(rows, key=lambda row: (-float(row["score"]), str(row["candidate"])))
+    return sorted(rows, key=lambda row: (-row["score"], row["candidate"]))
 
 
 def evaluate_root_cause(nodes: list[NetworkNode], links: list[NetworkLink]) -> list[dict]:
     rows = []
     for scenario in build_scenarios(nodes, links):
         ranking = rank_root_causes(scenario.observed_alarms, nodes, links)
-        ranked_ids = [str(row["candidate"]) for row in ranking]
+        ranked_ids = [row["candidate"] for row in ranking]
         rank = ranked_ids.index(scenario.root_cause) + 1
         rows.append(
             {

@@ -1,3 +1,3 @@
-"""Synthetic telecom-network digital twin."""
+"""Telecom-network digital twin simulator and API."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import random
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +11,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from telecom_twin.experiment import write_rows
 from telecom_twin.models import NetworkLink, NetworkNode
 from telecom_twin.robustness import TimedAlarm, descendant_distances, rank_with_time
 from telecom_twin.root_cause import descendants, hierarchy_children
@@ -115,7 +115,7 @@ def correlate_root_causes(
         if ranking:
             top = ranking[0]
             evidence_weight = min(1.0, len(cluster) / 3.0)
-            candidates.append((float(top["score"]) * evidence_weight, str(top["candidate"])))
+            candidates.append((top["score"] * evidence_weight, top["candidate"]))
     selected: list[str] = []
     for _, candidate in sorted(candidates, key=lambda item: (-item[0], item[1])):
         if candidate not in selected:
@@ -125,7 +125,7 @@ def correlate_root_causes(
     if len(selected) < expected_faults:
         global_ranking = rank_with_time(alarms, nodes, links)
         for row in global_ranking:
-            candidate = str(row["candidate"])
+            candidate = row["candidate"]
             if candidate not in selected:
                 selected.append(candidate)
             if len(selected) == expected_faults:
@@ -170,8 +170,7 @@ def run_multi_fault_trials(
                         seed=seed,
                     )
                     global_roots = [
-                        str(row["candidate"])
-                        for row in rank_with_time(alarms, nodes, links)[:2]
+                        row["candidate"] for row in rank_with_time(alarms, nodes, links)[:2]
                     ]
                     correlated_roots = correlate_root_causes(alarms, nodes, links)
                     global_recall, _ = _set_metrics(true_roots, set(global_roots))
@@ -211,11 +210,7 @@ def run_multi_fault_trials(
 def summarize_multi_fault_trials(rows: list[dict]) -> list[dict]:
     groups: dict[tuple[str, float, int], list[dict]] = {}
     for row in rows:
-        key = (
-            str(row["scenario_kind"]),
-            float(row["missing_rate"]),
-            int(row["false_alarm_count"]),
-        )
+        key = (row["scenario_kind"], row["missing_rate"], row["false_alarm_count"])
         groups.setdefault(key, []).append(row)
     summary = []
     for (kind, missing_rate, false_count), group in sorted(groups.items()):
@@ -247,18 +242,17 @@ def summarize_multi_fault_trials(rows: list[dict]) -> list[dict]:
 
 def multi_fault_metrics(summary: list[dict]) -> dict[str, float]:
     def mean(metric: str, subset: list[dict] = summary) -> float:
-        return sum(float(row[metric]) for row in subset) / len(subset)
+        return sum(row[metric] for row in subset) / len(subset)
 
-    worst_missing = max(float(row["missing_rate"]) for row in summary)
-    worst_false = max(int(row["false_alarm_count"]) for row in summary)
+    worst_missing = max(row["missing_rate"] for row in summary)
+    worst_false = max(row["false_alarm_count"] for row in summary)
     worst = [
         row
         for row in summary
-        if float(row["missing_rate"]) == worst_missing
-        and int(row["false_alarm_count"]) == worst_false
+        if row["missing_rate"] == worst_missing and row["false_alarm_count"] == worst_false
     ]
     return {
-        "trial_count": sum(int(row["trial_count"]) for row in summary),
+        "trial_count": sum(row["trial_count"] for row in summary),
         "global_exact_match": mean("global_exact_match"),
         "correlated_exact_match": mean("correlated_exact_match"),
         "global_root_recall": mean("global_root_recall"),
@@ -268,15 +262,6 @@ def multi_fault_metrics(summary: list[dict]) -> dict[str, float]:
         "worst_noise_correlated_exact_match": mean("correlated_exact_match", worst),
         "worst_noise_service_recall": mean("service_recall", worst),
     }
-
-
-def _write_rows(rows: list[dict], path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    return path
 
 
 def plot_multi_fault(summary: list[dict], path: Path) -> Path:
@@ -342,9 +327,9 @@ def run_multi_fault_benchmark(
     summary = summarize_multi_fault_trials(trials)
     metrics = multi_fault_metrics(summary)
     return {
-        "trials": _write_rows(trials, output / "multi_fault_trials.csv"),
-        "summary": _write_rows(summary, output / "multi_fault_summary.csv"),
-        "metrics": _write_rows(
+        "trials": write_rows(trials, output / "multi_fault_trials.csv"),
+        "summary": write_rows(summary, output / "multi_fault_summary.csv"),
+        "metrics": write_rows(
             [{"metric": key, "value": value} for key, value in metrics.items()],
             output / "multi_fault_metrics.csv",
         ),

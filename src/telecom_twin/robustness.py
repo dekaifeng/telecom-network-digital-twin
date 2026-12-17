@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import math
 import random
 from collections import deque
@@ -12,6 +11,7 @@ from pathlib import Path
 import matplotlib
 import matplotlib.pyplot as plt
 
+from telecom_twin.experiment import write_rows
 from telecom_twin.models import NetworkLink, NetworkNode
 from telecom_twin.root_cause import hierarchy_children, rank_root_causes
 
@@ -68,7 +68,7 @@ def rank_with_time(
     observed_ids = tuple(sorted({alarm.node_id for alarm in alarms}))
     timestamps = {alarm.node_id: alarm.timestamp_s for alarm in alarms}
     children = hierarchy_children(links)
-    topology = {str(row["candidate"]): row for row in rank_root_causes(observed_ids, nodes, links)}
+    topology = {row["candidate"]: row for row in rank_root_causes(observed_ids, nodes, links)}
     rows = []
     for node in nodes:
         distances = descendant_distances(node.node_id, children)
@@ -83,7 +83,7 @@ def rank_with_time(
         else:
             coherence = 0.0
         baseline = topology[node.node_id]
-        score = 0.82 * float(baseline["score"]) + 0.18 * coherence
+        score = 0.82 * baseline["score"] + 0.18 * coherence
         rows.append(
             {
                 **baseline,
@@ -91,7 +91,7 @@ def rank_with_time(
                 "score": score,
             }
         )
-    return sorted(rows, key=lambda row: (-float(row["score"]), str(row["candidate"])))
+    return sorted(rows, key=lambda row: (-row["score"], row["candidate"]))
 
 
 def run_trials(
@@ -102,7 +102,7 @@ def run_trials(
     missing_rates: tuple[float, ...] = (0.0, 0.2, 0.4),
     false_alarm_counts: tuple[int, ...] = (0, 2, 4),
 ) -> list[dict[str, float | int | str]]:
-    """Run a balanced-by-reporting-stratum deterministic benchmark matrix."""
+    """Run single-fault trials across all nodes, missing rates, and false-alarm counts."""
     rows = []
     for node_index, node in enumerate(nodes):
         for missing_rate in missing_rates:
@@ -119,10 +119,9 @@ def run_trials(
                     )
                     observed_ids = tuple(sorted({alarm.node_id for alarm in alarms}))
                     topology_ids = [
-                        str(row["candidate"])
-                        for row in rank_root_causes(observed_ids, nodes, links)
+                        row["candidate"] for row in rank_root_causes(observed_ids, nodes, links)
                     ]
-                    temporal_ids = [str(row["candidate"]) for row in rank_with_time(alarms, nodes, links)]
+                    temporal_ids = [row["candidate"] for row in rank_with_time(alarms, nodes, links)]
                     topology_rank = topology_ids.index(node.node_id) + 1
                     temporal_rank = temporal_ids.index(node.node_id) + 1
                     rows.append(
@@ -143,7 +142,7 @@ def run_trials(
 def summarize_trials(rows: list[dict]) -> list[dict[str, float | int | str]]:
     groups: dict[tuple[str, float, int], list[dict]] = {}
     for row in rows:
-        key = (str(row["root_role"]), float(row["missing_rate"]), int(row["false_alarm_count"]))
+        key = (row["root_role"], row["missing_rate"], row["false_alarm_count"])
         groups.setdefault(key, []).append(row)
     summaries = []
     for (role, missing_rate, false_alarm_count), group in sorted(groups.items()):
@@ -167,42 +166,32 @@ def benchmark_metrics(summary: list[dict]) -> dict[str, float]:
     """Macro-average roles so the access tier cannot dominate the headline metric."""
     by_role: dict[str, list[dict]] = {}
     for row in summary:
-        by_role.setdefault(str(row["root_role"]), []).append(row)
+        by_role.setdefault(row["root_role"], []).append(row)
 
     def macro(metric: str) -> float:
         role_means = [
-            sum(float(row[metric]) for row in role_rows) / len(role_rows)
+            sum(row[metric] for row in role_rows) / len(role_rows)
             for role_rows in by_role.values()
         ]
         return sum(role_means) / len(role_means)
 
-    maximum_missing_rate = max(float(row["missing_rate"]) for row in summary)
-    maximum_false_alarm_count = max(int(row["false_alarm_count"]) for row in summary)
+    maximum_missing_rate = max(row["missing_rate"] for row in summary)
+    maximum_false_alarm_count = max(row["false_alarm_count"] for row in summary)
     worst = [
         row
         for row in summary
-        if float(row["missing_rate"]) == maximum_missing_rate
-        and int(row["false_alarm_count"]) == maximum_false_alarm_count
+        if row["missing_rate"] == maximum_missing_rate
+        and row["false_alarm_count"] == maximum_false_alarm_count
     ]
     return {
-        "trial_count": sum(int(row["trial_count"]) for row in summary),
+        "trial_count": sum(row["trial_count"] for row in summary),
         "topology_macro_top1_accuracy": macro("topology_top1_accuracy"),
         "temporal_macro_top1_accuracy": macro("temporal_top1_accuracy"),
         "topology_macro_top3_accuracy": macro("topology_top3_accuracy"),
         "temporal_macro_top3_accuracy": macro("temporal_top3_accuracy"),
-        "topology_worst_noise_macro_top1": sum(float(row["topology_top1_accuracy"]) for row in worst) / len(worst),
-        "temporal_worst_noise_macro_top1": sum(float(row["temporal_top1_accuracy"]) for row in worst) / len(worst),
+        "topology_worst_noise_macro_top1": sum(row["topology_top1_accuracy"] for row in worst) / len(worst),
+        "temporal_worst_noise_macro_top1": sum(row["temporal_top1_accuracy"] for row in worst) / len(worst),
     }
-
-
-def write_rows(rows: list[dict], path: str | Path) -> Path:
-    destination = Path(path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    return destination
 
 
 def plot_benchmark(summary: list[dict], destination: str | Path) -> Path:
@@ -213,19 +202,19 @@ def plot_benchmark(summary: list[dict], destination: str | Path) -> Path:
         subset = [row for row in summary if row["root_role"] == role]
         for false_count, color in zip((0, 2, 4), ("#2ca02c", "#ff7f0e", "#d62728"), strict=True):
             line = sorted(
-                (row for row in subset if int(row["false_alarm_count"]) == false_count),
-                key=lambda row: float(row["missing_rate"]),
+                (row for row in subset if row["false_alarm_count"] == false_count),
+                key=lambda row: row["missing_rate"],
             )
             axis.plot(
-                [100 * float(row["missing_rate"]) for row in line],
-                [float(row["temporal_top1_accuracy"]) for row in line],
+                [100 * row["missing_rate"] for row in line],
+                [row["temporal_top1_accuracy"] for row in line],
                 "o-",
                 color=color,
                 label=f"{false_count} false alarms",
             )
             axis.plot(
-                [100 * float(row["missing_rate"]) for row in line],
-                [float(row["topology_top1_accuracy"]) for row in line],
+                [100 * row["missing_rate"] for row in line],
+                [row["topology_top1_accuracy"] for row in line],
                 "--",
                 color=color,
                 alpha=0.65,

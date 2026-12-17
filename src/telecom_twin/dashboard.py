@@ -13,7 +13,7 @@ svg{width:100%;height:560px;background:#091727;border-radius:10px}.link{stroke:#
 .node{stroke:#8ba5c4;stroke-width:1.5}.core{fill:#8b5cf6}.aggregation{fill:#0ea5e9}.access{fill:#14b8a6}.anomaly{fill:#ef4444;stroke:#fecaca;stroke-width:3}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid #203650;text-align:left}
 button{background:#2563eb;color:white;border:0;padding:9px 14px;border-radius:8px;cursor:pointer}@media(max-width:850px){.cards{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}}
-</style></head><body><header><h1>Telecom Network Digital Twin</h1><p>Deterministic synthetic streaming telemetry · rolling anomaly detection</p></header>
+</style></head><body><header><h1>Telecom Network Digital Twin</h1><p>Live streaming telemetry · rolling anomaly detection</p></header>
 <main><div class="cards"><div class="card">Time<div class="value" id="time">—</div></div><div class="card">Nodes<div class="value" id="nodes">27</div></div><div class="card">Detections<div class="value" id="events">0</div></div><div class="card">Active<div class="value" id="active">0</div></div></div>
 <div class="grid"><section class="panel"><svg id="topology" viewBox="0 0 700 560"></svg></section><section class="panel"><button onclick="resetTwin()">Reset replay</button><h3>Recent anomaly events</h3><table><thead><tr><th>t</th><th>Node</th><th>Metric</th><th>Score</th></tr></thead><tbody id="feed"></tbody></table></section></div></main>
 <script>

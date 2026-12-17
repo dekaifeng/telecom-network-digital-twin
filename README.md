@@ -1,49 +1,18 @@
 # Telecom Network Digital Twin
 
-## Project timeline and provenance
+A Python and FastAPI digital-twin simulator for a three-tier telecom network (3 core, 6 aggregation, 18 access nodes). It combines 1 Hz node telemetry and congestion injection, management-plane protocol benchmarking (fixed polling vs. adaptive delta/heartbeat), topology- and propagation-time-aware root-cause localization, dual-fault correlation, rolling online anomaly detection, and a live Server-Sent Events (SSE) browser dashboard.
 
-| Milestone | Date | Scope |
-|---|---|---|
-| Engineering experience | Jul–Sep 2024 | During my R&D internship, I worked on telecom network-management modules, API/data exchange, and communication-protocol simulation. |
-| Public implementation and extension | Aug 2026 | I independently designed and built this 27-node synthetic digital twin, experiments, dashboard, tests, and documentation. |
+![Topology and protocol comparison](results/figures/mvp_summary.png)
 
-The repository builds on my internship experience while keeping the public implementation independent: it contains no employer or operator code, data, topology, credentials, endpoints, or other proprietary IP.
+![Live digital-twin replay](results/figures/live_twin_demo.gif)
 
-A reproducible synthetic telecom-network operations project with hierarchical
-topology generation, deterministic telemetry, congestion incident injection,
-alarm analysis, management-protocol simulation, online anomaly detection, and
-a live FastAPI/SSE digital-twin dashboard.
+## Capabilities & Key Results
 
-![MVP topology and protocol comparison](results/figures/mvp_summary.png)
+### Management-plane protocol comparison
 
-![Live synthetic twin replay](results/figures/live_twin_demo.gif)
+Replaying 301 seconds of 1 Hz telemetry across all 27 nodes (8,127 samples, 115 threshold alarms, with a congestion incident on `access-07` from 123–183 s) compares fixed 10-second full polling (160 B/update) against adaptive delta reporting (80 B/update on metric deltas with a 30-second heartbeat):
 
-> **My contribution and data boundary:** I implemented the synthetic topology,
-> deterministic telemetry and fault injection, protocol experiments, root-cause
-> ranking, FastAPI/SSE dashboard, tests, and quantitative analyses in this public
-> version. All identifiers, parameters, topology, and telemetry are synthetic.
-
-## Phase 1 scope
-
-- Deterministic 3-core / 6-aggregation / 18-access topology.
-- 301 seconds of one-second telemetry for 27 synthetic nodes.
-- Reproducible congestion incident on `access-07` from 123 to 183 seconds.
-- Threshold alarms for latency and packet loss.
-- Fixed 10-second full polling versus adaptive delta telemetry with a
-  30-second heartbeat.
-- FastAPI endpoints for health, topology, latest telemetry, alarms, and
-  protocol-experiment results.
-- CSV artifacts, a deterministic summary figure, unit tests, and GitHub CI.
-- Topology-aware root-cause ranking for access, aggregation, and core fault
-  propagation with deterministic missing and false alarms.
-
-## Quantitative result
-
-The included 301-second run generates 8,127 samples and 115 threshold alarms.
-Both communication strategies detect the injected alarm episode. Compared
-with 10-second fixed polling, the adaptive delta strategy:
-
-| Metric | Fixed polling | Adaptive delta | Change |
+| Metric | Fixed polling (10 s) | Adaptive delta (30 s heartbeat) | Change |
 |---|---:|---:|---:|
 | Messages | 837 | 310 | -63.0% |
 | Transferred data | 133.9 kB | 24.8 kB | -81.5% |
@@ -51,150 +20,119 @@ with 10-second fixed polling, the adaptive delta strategy:
 | Mean telemetry staleness | 4.49 s | 13.38 s | +8.89 s |
 | P95 telemetry staleness | 9 s | 27 s | +18 s |
 
-This is an explicit bandwidth/freshness tradeoff: adaptive updates reduce
-management-plane traffic and react immediately to the injected change, but
-unchanged metrics can remain older between 30-second heartbeats.
+Adaptive delta reporting cuts management-plane traffic substantially and surfaces the congestion episode immediately, at the cost of higher staleness for quiet nodes between heartbeats. See [docs/experiment.md](docs/experiment.md).
 
-## Root-cause localization
+### Root-cause localization & Monte Carlo robustness
 
-Phase 2 adds access congestion, aggregation degradation, and core-node failure
-scenarios. Alarm observations contain deterministic missing and false alarms.
-A transparent topology-aware score balances observed-alarm recall, predicted
-impact precision, and whether the candidate itself alarms. The true root ranks
-first in all three included scenarios (Top-1 and Top-3 accuracy both 100%).
-This small synthetic evaluation demonstrates the method but is not evidence of
-production fault-localization accuracy.
+A topology-aware ranker scores every candidate node by observed-alarm recall, predicted downstream impact precision, and self-alarm presence, and ranks the true root first in all three baseline tier scenarios (`access-07`, `aggregation-03`, `core-02`).
 
-## Monte Carlo robustness benchmark
-
-Phase 3 expands the evaluation to **4,860 deterministic trials**: all 27 nodes
-as possible roots, 0/20/40% missing alarms, 0/2/4 false alarms, and 20 seeded
-repeats per combination. A temporal model assumes downstream alarms propagate
-three seconds per hierarchy hop and compares this signal with topology-only
-ranking.
+To measure sensitivity to alarm loss and false positives, the robustness benchmark runs **4,860 trials** across all 27 nodes, 0/20/40% missing-alarm rates, 0/2/4 false alarms, and 20 seeded repeats per cell, comparing topology-only ranking with a temporal extension that models 3 s/hop downstream propagation:
 
 | Metric (role-macro average) | Topology only | Topology + time |
 |---|---:|---:|
 | Top-1 accuracy | 69.56% | **74.75%** |
 | Top-3 accuracy | 84.66% | **87.85%** |
-| Worst-noise Top-1 | 41.39% | **53.70%** |
+| Worst-noise Top-1 (40% missing, 4 false) | 41.39% | **53.70%** |
 
 ![Root-cause robustness](results/figures/root_cause_robustness.png)
 
-The macro average weights access, aggregation, and core tiers equally. Under
-40% missing alarms plus four false alarms, temporal Top-1 accuracy is 12.78%
-for access roots, 58.33% for aggregation roots, and 90.00% for core roots.
-The weak access result is expected: a leaf fault has only one causal alarm, so
-losing it leaves little evidence. The repository reports this failure mode
-rather than hiding it in a node-count-weighted overall accuracy.
+Role-macro averaging weights access, aggregation, and core tiers equally. Under the hardest noise setting (40% missing alarms + 4 false alarms), temporal Top-1 is 90.00% for core roots and 58.33% for aggregation roots, but 12.78% for access roots because a leaf fault has only a single causal alarm—once dropped, there is no causal evidence left. See [docs/root_cause.md](docs/root_cause.md).
 
-## Live digital twin and online detection
+### Probabilistic Noisy-OR Bayesian root-cause localization
 
-Phase 4 adds a thread-safe replay engine that advances the same 27-node model
-one simulated second at a time. Each node maintains its latest telemetry and a
-rolling 60-sample baseline. A one-sided z-score detector evaluates latency,
-packet loss, and CPU before updating that baseline, after a 30-sample warm-up.
+`telecom_twin.bayesian_rca` replaces the heuristic score with a generative Noisy-OR likelihood over missed causal alarms ($p_m = 0.20$) and spurious background alarms ($p_f = 0.08$), combined with an exact shift-invariant Gaussian temporal log-likelihood that analytically profiles out the unknown fault start time $t_0(r)$ against the 3 s/hop propagation model. Log-sum-exp normalization yields calibrated posterior probabilities $P(r \mid O, \mathbf{t})$ over all 27 candidates.
 
-The deterministic 301-second evaluation processes **8,127 node-seconds**. It
-detects the declared `access-07` congestion at 124 s, **one second after the
-123 s incident start**, with six anomaly events inside the incident and zero
-events outside it for this included workload.
+Evaluated head-to-head on the exact same **4,860-trial** Monte Carlo protocol:
+
+| Method | Role-macro Top-1 | Role-macro Top-3 | Worst-noise Top-1 (40% miss, 4 FA) | Worst-noise (Access / Agg / Core) | Top-1 Brier / Log-loss |
+|---|---:|---:|---:|---:|---:|
+| Heuristic: topology only | 69.56% | 84.66% | 41.39% | 5.83% / 33.33% / 85.00% | — |
+| Heuristic: topology + time | 74.75% | 87.85% | 53.70% | 12.78% / 58.33% / **90.00%** | — |
+| Noisy-OR Bayesian (topology) | 69.81% | 84.77% | 46.30% | **17.22%** / 41.67% / 80.00% | 0.142 / 0.436 |
+| **Noisy-OR Bayesian (+ time)** | **77.77%** | **89.33%** | **63.06%** | 14.17% / **88.33%** / 86.67% | **0.126 / 0.390** |
+
+![Noisy-OR Bayesian vs. heuristic root-cause localization](results/figures/bayesian_rca_comparison.png)
+
+Adding temporal propagation to the Noisy-OR model raises overall role-macro Top-1 by +3.01 pp over the temporal heuristic and +9.35 pp under worst noise (driven by a +30.00 pp gain on aggregation roots, with a slight -3.33 pp tradeoff on core roots under 40% alarm loss), while producing calibrated Top-1 confidences (Brier score 0.126, ECE 0.057).
+
+### Live digital twin & online anomaly detection
+
+`OnlineTwin` steps the 27-node trace one simulated second at a time under a lock. Each node maintains a 60-sample rolling window; after a 30-sample warm-up, a one-sided z-score detector (`threshold = 5.0`) scores latency, packet loss, and CPU before updating the baseline.
 
 | Online evaluation metric | Result |
 |---|---:|
-| Samples processed | 8,127 |
-| Detection delay | **1 s** |
+| Samples processed | 8,127 node-seconds |
+| Detection delay (`access-07` at 123 s) | **1 s** (detected at 124 s) |
 | Incident anomaly events | 6 |
 | Non-incident events | 0 |
 | False events / 1,000 node-seconds | 0.0 |
 
 ![Online anomaly detection](results/figures/online_detection.png)
 
-The browser dashboard at `/dashboard` renders live topology health and anomaly
-events from a Server-Sent Events stream. REST endpoints also support explicit
-reset, step, snapshot, and event-feed operations for deterministic testing.
+The FastAPI server exposes `/dashboard` (a dependency-free HTML/SVG view fed by `/live/stream` over SSE) alongside REST controls (`/live/reset`, `/live/step`, `/live/state`, `/live/events`) for reproducible stepping and testing. See [docs/online_twin.md](docs/online_twin.md).
 
-## Multi-fault correlation and service impact
+### Multi-fault correlation & service impact
 
-Phase 5 evaluates simultaneous fault analysis instead of assuming every alarm
-belongs to one incident. Twelve declared dual-fault scenarios cover independent
-branches and nested ancestor/descendant pairs. Each trial injects two alarm
-cascades 30 seconds apart, then applies 0/20/40% missing alarms and 0/2/4 false
-alarms. The full balanced benchmark contains **2,160 deterministic trials**.
-
-A global baseline ranks two roots from the combined alarm set. The correlation
-method first separates temporal incident windows, applies topology-and-time
-ranking within each window, and then maps predicted roots to downstream access
-service endpoints.
+Twelve dual-fault scenarios (6 independent branch pairs, 6 nested ancestor/descendant pairs) inject two alarm cascades 30 seconds apart across 0/20/40% missing alarms and 0/2/4 false alarms (**2,160 trials**). Splitting alarms on 12-second timestamp gaps and running topology-and-time ranking per window outperforms taking the global Top-2 candidates:
 
 | Dual-fault metric | Global Top-2 | Temporal correlation |
 |---|---:|---:|
 | Exact two-root match | 23.84% | **63.19%** |
 | Root-cause recall | 59.72% | **79.84%** |
 
-The correlated roots recover 94.32% of affected access services with an 84.19%
-service-set Jaccard score. Under 40% missing alarms plus four false alarms,
-exact root-pair match falls to 30.42% and service recall remains 87.04%. The
-stricter worst-case service Jaccard is 60.06% for independent faults and 77.33%
-for nested faults; overlapping nested impact sets make recall alone optimistic.
+Mapping correlated roots to downstream access endpoints yields **94.32%** service recall and **84.19%** service-set Jaccard across all trials. Under 40% missing alarms and 4 false alarms, exact pair match drops to 30.42%, service recall stays at 87.04%, and worst-case service Jaccard is 60.06% (independent) / 77.33% (nested). See [docs/multi_fault.md](docs/multi_fault.md).
 
 ![Dual-fault localization and service impact](results/figures/multi_fault_analysis.png)
 
-## Quick start
+## Quick Start
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[dev]'
+
+# Lint and test
 ruff check .
 pytest -q
+
+# Regenerate experiment artifacts and figures
 telecom-twin experiment --output-dir results
 telecom-twin benchmark --output-dir results --trials-per-root 20
+python -m telecom_twin.bayesian_rca --output-dir results --trials-per-root 20
 telecom-twin online-evaluation --output-dir results
 telecom-twin multi-fault-benchmark --output-dir results --trials-per-scenario 20
 telecom-twin demo-gif --output results/figures/live_twin_demo.gif
+
+# Run the FastAPI server and live dashboard
 telecom-twin serve --host 127.0.0.1 --port 8000
 ```
 
-Interactive API documentation is then available at `http://127.0.0.1:8000/docs`.
-The live dashboard is available at `http://127.0.0.1:8000/dashboard`.
+Once running, interactive OpenAPI docs are at `http://127.0.0.1:8000/docs` and the live dashboard is at `http://127.0.0.1:8000/dashboard`.
 
-## Repository structure
+## Project Layout
 
 ```text
-src/telecom_twin/   Domain model, simulator, protocol study, API, and CLI
-tests/              Deterministic unit and API tests
-results/            Curated metrics and figure
-.github/workflows/  Python 3.10/3.12 CI
+src/telecom_twin/   Topology, telemetry simulator, protocol study, RCA, online twin, FastAPI/SSE API, CLI
+tests/              Unit and FastAPI integration tests
+docs/               Design notes (architecture, experiment, root_cause, online_twin, multi_fault)
+results/            Generated CSV metrics, figures, and live replay GIF
+scripts/            Local verification and API smoke test scripts
 ```
+
+Further documentation:
+- [docs/architecture.md](docs/architecture.md) — module breakdown, API routes, and execution model
+- [docs/experiment.md](docs/experiment.md) — fixed polling vs. adaptive delta methodology
+- [docs/root_cause.md](docs/root_cause.md) — single-fault scoring and Monte Carlo noise benchmark
+- [docs/online_twin.md](docs/online_twin.md) — rolling z-score detector and SSE replay behavior
+- [docs/multi_fault.md](docs/multi_fault.md) — dual-fault temporal clustering and service-impact metrics
 
 ## Limitations
 
-- This is a management-plane abstraction, not an emulator of a carrier core,
-  radio-access network, SNMP stack, or production OSS/BSS platform.
-- Message sizes and thresholds are declared simulation assumptions, not
-  measurements from a real network.
-- The first phase uses one injected incident and in-memory API state.
-- The adaptive strategy is evaluated only against the included synthetic
-  workload; it is not claimed to be universally optimal.
-- Phase 3 timing assumes a fixed three seconds per causal hop plus small seeded
-  jitter. It demonstrates temporal evidence, not a calibrated network delay model.
-- The benchmark covers single faults only. Simultaneous faults, topology errors,
-  and alarm suppression policies are not yet modeled.
-- Phase 4 is a deterministic in-process replay, not Kafka, an SNMP collector,
-  a distributed stream processor, or a production telemetry pipeline.
-- The zero false-event count applies only to the included synthetic replay; it
-  is not a general false-positive-rate claim or a calibrated production model.
-- The dashboard stores state in memory and provides no authentication, durable
-  storage, horizontal scaling, or multi-user isolation.
-- Phase 5 assumes exactly two faults separated by 30 seconds and uses a fixed
-  12-second clustering gap. It does not solve unknown fault counts, overlapping
-  start times, flapping alarms, or long-running incident merging.
-- Synthetic access nodes stand in for service endpoints; no subscribers,
-  traffic classes, SLAs, or real business-impact values are modeled.
-- No availability, cybersecurity, or service-level guarantees are implied.
+- All topology identifiers, traffic patterns, message sizes, and fault cascades are synthetic; this is a management-plane simulation rather than an SNMP/NETCONF stack or carrier network emulator.
+- The temporal propagation model uses a fixed 3 s/hop delay plus uniform jitter, and the dual-fault benchmark assumes two faults separated by 30 s with a 12 s clustering gap (unknown fault counts, overlapping start times, and flapping alarms are not modeled).
+- Online anomaly metrics reflect the single seeded 301-second replay; zero false events on this workload do not imply zero false positives on noisy production telemetry.
+- `OnlineTwin` keeps state in memory within a single Python process without persistence, authentication, or multi-worker coordination.
 
 ## License
 
-MIT for repository source code. The synthetic results are generated by this
-project and do not represent a real company or operator.
+MIT — see [LICENSE](LICENSE).

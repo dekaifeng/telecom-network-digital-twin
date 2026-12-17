@@ -1,4 +1,4 @@
-"""Deterministic hierarchical telecom topology generation."""
+"""Hierarchical telecom topology generation."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from telecom_twin.models import NetworkLink, NetworkNode
 
 
 def generate_topology() -> tuple[list[NetworkNode], list[NetworkLink]]:
-    """Build a three-tier synthetic topology with no real operator identifiers."""
+    """Build a three-tier topology: 3 core, 6 aggregation, and 18 access nodes."""
     nodes: list[NetworkNode] = []
     links: list[NetworkLink] = []
     for index in range(3):

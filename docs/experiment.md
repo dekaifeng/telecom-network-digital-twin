@@ -1,23 +1,17 @@
-# Protocol-strategy experiment
+# Protocol-Strategy Experiment
 
-The experiment uses one common 301-second, 27-node telemetry sequence. The
-fixed strategy sends a full sample for every node every ten seconds and assumes
-160 bytes per update. The adaptive strategy sends an 80-byte delta when CPU,
-latency, or packet loss changes beyond declared thresholds, plus a heartbeat
-at least every 30 seconds.
+The protocol comparison replays a common 301-second, 27-node telemetry trace (8,127 samples) under two management-plane reporting strategies:
+
+- **Fixed polling (10 s):** sends a full 160-byte sample for every node every 10 seconds.
+- **Adaptive delta (30 s heartbeat):** sends an 80-byte update whenever CPU changes by `>= 8%`, latency by `>= 10 ms`, or packet loss by `>= 0.5%`, with a heartbeat at least every 30 seconds.
 
 ## Metrics
 
-- **Messages** and **transferred bytes** measure modeled management-plane cost.
-- **First detection delay** is measured from the first ground-truth threshold
-  crossing to the first transmitted threshold-crossing sample.
-- **Alarm episode recall** indicates whether the single injected episode was
-  observed at least once.
-- **Staleness** measures time since the most recently transmitted sample for
-  each node at every simulation second.
+- **Messages** and **transferred bytes:** modeled management-plane overhead.
+- **First detection delay:** elapsed seconds from the first ground-truth threshold crossing to the first transmitted threshold-crossing sample.
+- **Alarm episode recall:** whether the injected incident episode was observed at least once.
+- **Staleness:** time since the most recently transmitted sample for each node at every simulation second.
 
-The adaptive strategy reduces messages by 63.0% and modeled bytes by 81.5%,
-while detecting the incident four seconds earlier than fixed polling. Its mean
-staleness increases from 4.49 to 13.38 seconds and P95 staleness from 9 to 27
-seconds. These results apply only to the included deterministic workload and
-declared message-size assumptions.
+## Summary
+
+Adaptive delta reporting cuts messages by 63.0% (837 -> 310) and transferred bytes by 81.5% (133.9 kB -> 24.8 kB), while detecting the incident 4 seconds earlier than fixed polling (0 s vs. 4 s). The tradeoff is higher staleness during quiet periods: mean staleness rises from 4.49 s to 13.38 s, and P95 staleness rises from 9 s to 27 s.
